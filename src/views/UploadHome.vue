@@ -1,0 +1,1314 @@
+<template>
+    <div class="container">
+    <div class="upload-home">
+        <!-- 桌面端按钮 -->
+        <ToggleDark class="toggle-dark-button desktop-only"/>
+        <el-tooltip content="1. 支持多文件上传，支持所有常见文件格式 <br> 2. Telegram 渠道上传的文件大小不支持超过1GB" raw-content placement="bottom">
+            <div class="info-container">
+                <font-awesome-icon icon="question" class="info-icon" size="lg"/>
+            </div>
+        </el-tooltip>
+        <el-input class="upload-folder" :class="{ 'active': isFolderInputActive }" v-model="uploadFolder" placeholder="上传目录" @focus="isFolderInputActive = true" @blur="isFolderInputActive = false"/>
+        <el-tooltip content="切换上传方式" placement="bottom" :disabled="disableTooltip">
+            <el-button class="upload-method-button desktop-only" @click="handleChangeUploadMethod">
+                <font-awesome-icon v-if="uploadMethod === 'default'"  icon="folder-open" class="upload-method-icon" size="lg"/>
+                <font-awesome-icon v-else-if="uploadMethod === 'paste'" icon="paste" class="upload-method-icon" size="lg"/>
+            </el-button>
+        </el-tooltip>
+        <el-tooltip content="上传记录" placement="bottom" :disabled="disableTooltip">
+            <el-button class="history-button desktop-only" @click="showHistory = true">
+                <font-awesome-icon icon="history" class="history-icon" size="lg"/>
+            </el-button>
+        </el-tooltip>
+
+        <!-- 移动端更多按钮 -->
+        <el-dropdown class="mobile-more-dropdown mobile-only" trigger="click" @command="handleMobileMenuCommand">
+            <el-button class="mobile-more-button">
+                <font-awesome-icon icon="ellipsis-v" size="lg"/>
+            </el-button>
+            <template #dropdown>
+                <el-dropdown-menu>
+                    <el-dropdown-item command="toggleTheme">
+                        <font-awesome-icon :icon="getThemeIcon()" style="margin-right: 8px;"/>
+                        {{ getThemeText() }}
+                    </el-dropdown-item>
+                    <el-dropdown-item command="toggleUploadMethod">
+                        <font-awesome-icon :icon="uploadMethod === 'default' ? 'paste' : 'folder-open'" style="margin-right: 8px;"/>
+                        {{ uploadMethod === 'default' ? '粘贴上传' : '文件上传' }}
+                    </el-dropdown-item>
+                    <el-dropdown-item command="showHistory">
+                        <font-awesome-icon icon="history" style="margin-right: 8px;"/>
+                        上传记录
+                    </el-dropdown-item>
+                </el-dropdown-menu>
+            </template>
+        </el-dropdown>
+        <div class="toolbar-manage">
+            <el-button class="toolbar-manage-button" :class="{ 'active': isToolBarOpen}" size="large" @click="handleOpenToolbar" circle>
+                <font-awesome-icon v-if="!isToolBarOpen"  icon="bars" class="manage-icon" size="lg"/>
+                <font-awesome-icon v-else icon="times" class="manage-icon" size="lg"/>
+            </el-button>
+        </div>
+        <div class="toolbar">
+            <el-tooltip :disabled="disableTooltip" content="上传设置" placement="top">
+                <el-button class="toolbar-button compress-button" :class="{ 'active': isToolBarOpen}" size="large" @click="openCompressDialog" circle>
+                    <font-awesome-icon icon="cloud-upload" class="compress-icon" size="lg"/>
+                </el-button>
+            </el-tooltip>
+            <el-tooltip :disabled="disableTooltip" content="链接格式" placement="left">
+                <el-button class="toolbar-button link-button" :class="{ 'active': isToolBarOpen}" size="large" @click="openUrlDialog" circle>
+                    <font-awesome-icon icon="link" class="link-icon" size="lg"/>
+                </el-button>
+            </el-tooltip>
+            <el-tooltip :disabled="disableTooltip" content="系统管理" placement="left">
+                <el-button class="toolbar-button config-button" :class="{ 'active': isToolBarOpen}" size="large" @click="handleManage" circle>
+                    <font-awesome-icon icon="cog" class="config-icon" size="lg"/>
+                </el-button>
+            </el-tooltip>
+            <el-tooltip :disabled="disableTooltip" content="退出登录" placement="left">
+                <el-button class="toolbar-button sign-out-button" :class="{ 'active': isToolBarOpen}" size="large" @click="handleLogout" circle>
+                    <font-awesome-icon icon="sign-out-alt" class="sign-out-icon" size="lg"/>
+                </el-button>
+            </el-tooltip>
+        </div>
+        <div class="header">
+            <!-- <Logo /> -->
+            <h1 class="title"><a class="main-title" target="_blank">{{ ownerName }}</a> 图床</h1>
+        </div>
+        <UploadForm 
+            :selectedUrlForm="selectedUrlForm" 
+            :customerCompress="customerCompress" 
+            :compressQuality="compressQuality"
+            :compressBar="compressBar"
+            :serverCompress="serverCompress"
+            :uploadChannel="uploadChannel"
+            :uploadNameType="uploadNameType"
+            :useCustomUrl="useCustomUrl"
+            :customUrlPrefix="customUrlPrefix"
+            :autoRetry="autoRetry"
+            :urlPrefix="urlPrefix"
+            :uploadMethod="uploadMethod"
+            :uploadFolder="uploadFolder"
+            class="upload"
+        />
+        <el-dialog title="链接格式设置" v-model="showUrlDialog" :width="dialogWidth" :show-close="false" class="settings-dialog">
+            <div class="dialog-section">
+                <div class="section-header">
+                    <span class="section-title">默认复制链接</span>
+                </div>
+                <div class="section-content">
+                    <el-radio-group v-model="selectedUrlForm" @change="changeUrlForm" class="radio-card-group grid-2x2">
+                        <el-radio value="url" class="radio-card">
+                            <font-awesome-icon icon="link" class="radio-icon"/>
+                            <span>原始链接</span>
+                        </el-radio>
+                        <el-radio value="md" class="radio-card">
+                            <font-awesome-icon icon="code" class="radio-icon"/>
+                            <span>MarkDown</span>
+                        </el-radio>
+                        <el-radio value="html" class="radio-card">
+                            <font-awesome-icon icon="code-branch" class="radio-icon"/>
+                            <span>HTML</span>
+                        </el-radio>
+                        <el-radio value="ubb" class="radio-card">
+                            <font-awesome-icon icon="quote-right" class="radio-icon"/>
+                            <span>BBCode</span>
+                        </el-radio>
+                    </el-radio-group>
+                </div>
+            </div>
+            
+            <div class="dialog-section">
+                <div class="section-header">
+                    <span class="section-title">自定义链接</span>
+                    <el-tooltip content="默认链接为https://your.domain/file/xxx.jpg <br> 如果启用自定义链接格式，只保留xxx.jpg部分，其他部分请自行输入" placement="top" raw-content>
+                        <font-awesome-icon icon="question-circle" class="section-help-icon"/>
+                    </el-tooltip>
+                </div>
+                <div class="section-content">
+                    <div class="setting-item">
+                        <span class="setting-label">启用自定义</span>
+                        <el-switch v-model="useCustomUrl" active-value="true" inactive-value="false" />
+                    </div>
+                    <div class="setting-item" v-if="useCustomUrl === 'true'">
+                        <span class="setting-label">自定义前缀</span>
+                        <el-input v-model="customUrlPrefix" placeholder="请输入自定义链接前缀" class="setting-input"/>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="dialog-action">
+                <el-button type="primary" @click="showUrlDialog = false" class="confirm-btn">确定</el-button>
+            </div>
+        </el-dialog>
+        <el-dialog title="上传设置" v-model="showCompressDialog" :width="dialogWidth" :show-close="false" class="settings-dialog">
+            <!-- 上传渠道 -->
+            <div class="dialog-section">
+                <div class="section-header">
+                    <span class="section-title">上传渠道</span>
+                </div>
+                <div class="section-content">
+                    <div class="setting-item">
+                        <span class="setting-label">上传渠道</span>
+                        <el-radio-group v-model="uploadChannel" class="radio-card-group compact">
+                            <el-radio label="telegram" class="radio-card">Telegram</el-radio>
+                            <el-radio label="cfr2" class="radio-card">R2</el-radio>
+                            <el-radio label="s3" class="radio-card">S3</el-radio>
+                        </el-radio-group>
+                    </div>
+                    <div class="setting-item">
+                        <span class="setting-label">上传目录</span>
+                        <el-input v-model="uploadFolder" placeholder="请输入上传目录路径" class="setting-input"/>
+                    </div>
+                    <div class="setting-item">
+                        <span class="setting-label">
+                            自动切换
+                            <el-tooltip content="对于非分块上传文件，上传失败自动切换到其他渠道上传" placement="top">
+                                <font-awesome-icon icon="question-circle" class="inline-help-icon"/>
+                            </el-tooltip>
+                        </span>
+                        <el-switch v-model="autoRetry" />
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 文件命名方式 -->
+            <div class="dialog-section">
+                <div class="section-header">
+                    <span class="section-title">文件命名方式</span>
+                </div>
+                <div class="section-content">
+                    <el-radio-group v-model="uploadNameType" class="radio-card-group grid-2x2">
+                        <el-radio label="default" class="radio-card">
+                            <font-awesome-icon icon="cog" class="radio-icon"/>
+                            <span>默认</span>
+                        </el-radio>
+                        <el-radio label="index" class="radio-card">
+                            <font-awesome-icon icon="hashtag" class="radio-icon"/>
+                            <span>仅前缀</span>
+                        </el-radio>
+                        <el-radio label="origin" class="radio-card">
+                            <font-awesome-icon icon="file-signature" class="radio-icon"/>
+                            <span>仅原名</span>
+                        </el-radio>
+                        <el-radio label="short" class="radio-card">
+                            <font-awesome-icon icon="compress-alt" class="radio-icon"/>
+                            <span>短链接</span>
+                        </el-radio>
+                    </el-radio-group>
+                </div>
+            </div>
+            
+            <!-- 客户端压缩 -->
+            <div class="dialog-section">
+                <div class="section-header">
+                    <span class="section-title">客户端压缩</span>
+                    <el-tooltip content="上传前在本地进行压缩，仅对图片文件生效" placement="top">
+                        <font-awesome-icon icon="question-circle" class="section-help-icon"/>
+                    </el-tooltip>
+                </div>
+                <div class="section-content">
+                    <div class="setting-item">
+                        <span class="setting-label">开启压缩</span>
+                        <el-switch v-model="customerCompress" />
+                    </div>
+                    <div class="setting-item slider-item" v-if="customerCompress">
+                        <span class="setting-label">
+                            压缩阈值
+                            <el-tooltip content="设置图片大小阈值，超过此值将自动压缩，单位MB" placement="top">
+                                <font-awesome-icon icon="question-circle" class="inline-help-icon"/>
+                            </el-tooltip>
+                        </span>
+                        <div class="slider-wrapper">
+                            <el-slider v-model="compressBar" :min="1" :max="20" :format-tooltip="(value) => `${value} MB`"/>
+                            <div class="slider-input-wrapper">
+                                <el-input-number v-model="compressBar" :min="1" :max="20" :step="1" :value-on-clear="1" size="small" class="slider-input" controls-position="right"/>
+                                <span class="slider-unit">MB</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="setting-item slider-item" v-if="customerCompress">
+                        <span class="setting-label">
+                            期望大小
+                            <el-tooltip content="设置压缩后图片大小期望值，单位MB" placement="top">
+                                <font-awesome-icon icon="question-circle" class="inline-help-icon"/>
+                            </el-tooltip>
+                        </span>
+                        <div class="slider-wrapper">
+                            <el-slider v-model="compressQuality" :min="0.5" :max="compressBar" :step="0.1" :format-tooltip="(value) => `${value} MB`"/>
+                            <div class="slider-input-wrapper">
+                                <el-input-number v-model="compressQuality" :min="0.5" :max="compressBar" :step="0.1" :precision="1" :value-on-clear="0.5" size="small" class="slider-input" controls-position="right"/>
+                                <span class="slider-unit">MB</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 服务端压缩 - 仅 Telegram -->
+            <div class="dialog-section" v-if="uploadChannel === 'telegram'">
+                <div class="section-header">
+                    <span class="section-title">服务端压缩</span>
+                    <el-tooltip content="1. 在 Telegram 端进行压缩，仅对上传渠道为 Telegram 的图片文件生效 <br> 2. 若图片大小（本地压缩后大小）大于10MB，本设置自动失效 <br> 3. 若上传分辨率过大、透明背景等图片，建议关闭服务端压缩，否则可能出现未知问题" placement="top" raw-content>
+                        <font-awesome-icon icon="question-circle" class="section-help-icon"/>
+                    </el-tooltip>
+                </div>
+                <div class="section-content">
+                    <div class="setting-item">
+                        <span class="setting-label">开启压缩</span>
+                        <el-switch v-model="serverCompress" />
+                    </div>
+                </div>
+            </div>
+            
+            <div class="dialog-action">
+                <el-button type="primary" @click="showCompressDialog = false" class="confirm-btn">确定</el-button>
+            </div>
+        </el-dialog>
+    </div>
+    <!-- <Footer class="footer"/> -->
+    <el-dialog title="公告" v-model="showAnnouncementDialog" :width="dialogWidth" :show-close="false" :close-on-click-modal="false" :close-on-press-escape="false" center>
+        <div v-html="announcementContent"></div>
+        <template #footer>
+            <span class="dialog-footer">
+                <el-button type="primary" @click="showAnnouncementDialog = false">我已知晓！</el-button>
+            </span>
+        </template>
+    </el-dialog>
+    <UploadHistory :show="showHistory" @close="showHistory = false" />
+    </div>
+</template>
+
+<script>
+import UploadForm from '@/components/UploadForm.vue'
+import Footer from '@/components/Footer.vue'
+import ToggleDark from '@/components/ToggleDark.vue'
+import Logo from '@/components/Logo.vue'
+import UploadHistory from '@/components/UploadHistory.vue'
+import backgroundManager from '@/mixins/backgroundManager'
+import { ref } from 'vue'
+import cookies from 'vue-cookies'
+import { mapGetters } from 'vuex'
+
+export default {
+    name: 'UploadHome',
+    mixins: [backgroundManager],
+    data() {
+        return {
+            selectedUrlForm: ref(''),
+            showUrlDialog: false,
+            showCompressDialog: false,
+            customerCompress: true, //上传前压缩
+            compressQuality: 4, //压缩后大小
+            compressBar: 5, //压缩阈值
+            serverCompress: true, //服务器端压缩
+            uploadChannel: '', //上传渠道
+            uploadNameType: '', //上传文件命名方式
+            customUrlPrefix: '', //自定义链接前缀
+            useCustomUrl: 'false', //是否启用自定义链接格式
+            autoRetry: true, //失败自动切换
+            useDefaultWallPaper: false,
+            isToolBarOpen: false, //是否打开工具栏
+            uploadMethod: 'default', //上传方式
+            uploadFolder: '', // 上传文件夹
+            isFolderInputActive: false,
+            showAnnouncementDialog: false, // 控制公告弹窗的显示
+            announcementContent: '', // 公告内容
+            showHistory: false,
+            themeMode: 'auto', // 主题模式：light, dark, auto
+        }
+    },
+    watch: {
+        customerCompress(val) {
+            this.updateCompressConfig('customerCompress', val)
+        },
+        compressQuality(val) {
+            this.updateCompressConfig('compressQuality', val)
+        },
+        compressBar(val) {
+            // 确保值在有效范围内
+            if (val === null || val === undefined || val < 1) {
+                this.compressBar = 1
+                return
+            }
+            // 确保期望大小不超过压缩阈值
+            if (this.compressQuality > val) {
+                this.compressQuality = val
+            }
+            this.updateCompressConfig('compressBar', val)
+        },
+        serverCompress(val) {
+            this.updateCompressConfig('serverCompress', val)
+        },
+        uploadChannel(val) {
+            this.updateStoreUploadChannel(val)
+        },
+        uploadNameType(val) {
+            this.updateStoreUploadNameType(val)
+        },
+        customUrlPrefix(val) {
+            this.$store.commit('setCustomUrlSettings', { key: 'customUrlPrefix', value: val })
+        },
+        useCustomUrl(val) {
+            this.$store.commit('setCustomUrlSettings', { key: 'useCustomUrl', value: val })
+        },
+        autoRetry(val) {
+            this.$store.commit('setStoreAutoRetry', val)
+        },
+        uploadFolder(val) {
+            // 验证上传文件夹路径的合法性
+            if (this.validateUploadFolder(val)) {
+                this.$store.commit('setStoreUploadFolder', val)
+            } else {
+                this.$nextTick(() => {
+                    this.uploadFolder = this.storeUploadFolder
+                })
+            }
+        }
+    },
+    computed: {
+        ...mapGetters(['userConfig', 'uploadCopyUrlForm', 'compressConfig', 'storeUploadChannel', 'storeUploadNameType', 'customUrlSettings', 'storeAutoRetry', 'storeUploadMethod', 'storeUploadFolder']),
+        ownerName() {
+            return this.userConfig?.ownerName || '八戒'
+        },
+        dialogWidth() {
+            return window.innerWidth > 768 ? '50%' : '90%'
+        },
+        disableTooltip() {
+            return window.innerWidth < 768
+        },
+        urlPrefix() {
+            // 全局自定义链接前缀
+            return this.userConfig?.urlPrefix || `${window.location.protocol}//${window.location.host}/file/`
+        }
+    },
+    mounted() {
+        // 初始化背景图，启用自动创建元素
+        this.initializeBackground('uploadBkImg', '.container', false, true)
+
+        // 读取用户选择的链接格式
+        this.selectedUrlForm = this.uploadCopyUrlForm || 'url'
+        // 读取用户选择的压缩设置
+        this.customerCompress = this.compressConfig.customerCompress
+        this.compressQuality = this.compressConfig.compressQuality
+        this.compressBar = this.compressConfig.compressBar
+        this.serverCompress = this.compressConfig.serverCompress
+        // 读取用户选择的上传渠道
+        this.uploadChannel = this.storeUploadChannel || this.userConfig?.defaultUploadChannel || 'telegram'
+        // 用户定义的失败自动切换
+        this.autoRetry = this.storeAutoRetry
+        // 读取用户选择的上传文件命名方式
+        this.uploadNameType = this.storeUploadNameType || this.userConfig?.defaultUploadNameType || 'default'
+        // 读取用户自定义链接格式
+        this.customUrlPrefix = this.customUrlSettings.customUrlPrefix
+        this.useCustomUrl = this.customUrlSettings.useCustomUrl
+        // 读取用户偏好的上传方式
+        this.uploadMethod = this.storeUploadMethod
+        // 读取用户设置的上传文件夹
+        this.uploadFolder = this.storeUploadFolder || this.userConfig?.defaultUploadFolder || ''
+
+        // 从 Vuex store 读取主题模式状态
+        const cusDarkMode = this.$store.getters.cusDarkMode
+        const useDarkMode = this.$store.getters.useDarkMode
+        
+        if (!cusDarkMode) {
+            this.themeMode = 'auto'
+        } else if (useDarkMode) {
+            this.themeMode = 'dark'
+        } else {
+            this.themeMode = 'light'
+        }
+
+        // 首次访问公告
+        const visited = localStorage.getItem('visitedUploadHome')
+        const announcement = this.userConfig?.announcement
+        if (!visited && announcement) {
+            this.announcementContent = announcement
+            this.showAnnouncementDialog = true
+            localStorage.setItem('visitedUploadHome', 'true')
+        }
+    },
+    components: {
+        UploadForm,
+        Footer,
+        ToggleDark,
+        Logo,
+        UploadHistory
+    },
+    methods: {
+        // 验证上传文件夹路径的合法性
+        validateUploadFolder(path) {
+            // 如果路径为空，返回true（允许空路径）
+            if (!path || path.trim() === '') {
+                return true
+            }
+            
+            // 检查路径是否以/开头
+            if (!path.startsWith('/')) {
+                this.$message.error('上传目录必须以 "/" 开头')
+                return false
+            }
+            
+            // 检查路径是否包含非法字符
+            const invalidChars = /[\\:\*\?"'<>\| \(\)\[\]\{\}#%\^`~;@&=\+\$,]/
+            if (invalidChars.test(path)) {
+                this.$message.error('上传目录包含非法字符，请使用合法的路径格式')
+                return false
+            }
+            
+            // 检查路径是否包含连续的斜杠
+            if (path.includes('//')) {
+                this.$message.error('上传目录不能包含连续的斜杠')
+                return false
+            }
+            
+            return true
+        },
+        handleManage() {
+            this.$router.push('/dashboard')
+        },
+        openUrlDialog() {
+            this.showUrlDialog = true
+        },
+        handleLogout() {
+            cookies.remove('authCode')
+            this.$router.push('/login')
+            this.$message.success('已退出登录')
+        },
+        changeUrlForm() {
+            this.$store.commit('setUploadCopyUrlForm', this.selectedUrlForm)
+        },
+        openCompressDialog() {
+            this.showCompressDialog = true
+        },
+        updateCompressConfig(key, value) {
+            this.$store.commit('setCompressConfig', { key, value })
+        },
+        updateStoreUploadChannel(value) {
+            this.$store.commit('setStoreUploadChannel', value)
+        },
+        updateStoreUploadNameType(value) {
+            this.$store.commit('setStoreUploadNameType', value)
+        },
+        handleOpenToolbar () {
+            this.isToolBarOpen = !this.isToolBarOpen
+            // 等过渡动画结束，向active类添加pointer-events属性，使其可以点击
+            setTimeout(() => {
+                const buttons = document.querySelectorAll('.toolbar-button')
+                buttons.forEach(button => {
+                    button.style.pointerEvents = this.isToolBarOpen? 'auto' : 'none'
+                })
+            }, 300)
+        },
+        handleChangeUploadMethod() {
+            this.uploadMethod = this.uploadMethod === 'default'? 'paste' : 'default'
+            this.$store.commit('setUploadMethod', this.uploadMethod)
+        },
+        handleMobileMenuCommand(command) {
+            if (command === 'toggleTheme') {
+                // 循环切换：auto -> light -> dark -> auto
+                if (this.themeMode === 'auto') {
+                    // 切换到亮色
+                    this.themeMode = 'light'
+                    this.$store.commit('setCusDarkMode', true)
+                    this.$store.commit('setUseDarkMode', false)
+                } else if (this.themeMode === 'light') {
+                    // 切换到暗色
+                    this.themeMode = 'dark'
+                    this.$store.commit('setCusDarkMode', true)
+                    this.$store.commit('setUseDarkMode', true)
+                } else {
+                    // 切换到自动
+                    this.themeMode = 'auto'
+                    this.$store.commit('setCusDarkMode', false)
+                }
+            } else if (command === 'toggleUploadMethod') {
+                this.handleChangeUploadMethod()
+            } else if (command === 'showHistory') {
+                this.showHistory = true
+            }
+        },
+        getThemeIcon() {
+            // 显示下一个模式的图标
+            if (this.themeMode === 'auto') return 'sun'  // auto -> light
+            if (this.themeMode === 'light') return 'moon'  // light -> dark
+            return 'adjust'  // dark -> auto
+        },
+        getThemeText() {
+            // 显示下一个模式的文字
+            if (this.themeMode === 'auto') return '浅色模式'
+            if (this.themeMode === 'light') return '深色模式'
+            return '自动模式'
+        }
+    }
+}
+</script>
+
+<style scoped>
+.container {
+    background: var(--bg-color);
+    min-height: 100vh;
+}
+
+/* 定义顺时针和逆时针旋转动画 */
+.rotate {
+    animation: spin 2s ease-in-out; /* 动画时长为2秒，执行一次 */
+}
+
+/* 定义放大缩小动画 */
+.scale {
+    animation: scale 0.5s ease-in-out; /* 动画时长为0.5秒，执行一次 */
+}
+
+/* 关键帧：先顺时针旋转，再逆时针旋转 */
+@keyframes spin {
+    0% {
+        transform: rotate(0deg); /* 初始位置 */
+    }
+    25% {
+        transform: rotate(5deg); /* 顺时针旋转20度 */
+    }
+    50% {
+        transform: rotate(0deg); /* 顺时针旋转回到初始位置 */
+    }
+    75% {
+        transform: rotate(-3deg); /* 逆时针旋转20度 */
+    }
+    100% {
+        transform: rotate(0deg); /* 逆时针旋转回到初始位置 */
+    }
+}
+
+@keyframes streamer {
+    0% {
+        background-position: 200% center;
+    }
+    100% {
+        background-position: -200% center;
+    }
+}
+
+
+/* 关键帧：旋转抖动 */
+@keyframes rotate-shake {
+    0% {
+        transform: rotate(0deg); /* 初始位置 */
+    }
+    50% {
+        transform: rotate(10deg); /* 旋转10度 */
+    }
+    100% {
+        transform: rotate(0deg); /* 回到初始位置 */
+    }
+}
+
+/* 关键帧：左右抖动 */
+@keyframes shake {
+    0% {
+        transform: translateX(0); /* 初始位置 */
+    }
+    50% {
+        transform: translateX(-1px); /* 向右移动3像素 */
+    }
+    100% {
+        transform: translateX(0); /* 回到初始位置 */
+    }
+}
+
+/* 关键帧：放大缩小 */
+@keyframes scale {
+    0% {
+        transform: scale(1); /* 初始大小 */
+    }
+    50% {
+        transform: scale(1.1); /* 放大到1.2倍 */
+    }
+    100% {
+        transform: scale(1); /* 回到初始大小 */
+    }
+}
+
+
+/* 桌面端和移动端显示控制 */
+.desktop-only {
+    display: inline-block;
+}
+.mobile-only {
+    display: none;
+}
+@media (max-width: 768px) {
+    .desktop-only {
+        display: none !important;
+    }
+    .mobile-only {
+        display: flex !important;
+    }
+}
+
+.toggle-dark-button {
+    border: none;
+    transition: all 0.3s ease;
+    background-color: var(--toolbar-button-bg-color);
+    box-shadow: var(--toolbar-button-shadow);
+    backdrop-filter: blur(10px);
+    border-radius: 12px;
+    position: fixed;
+    top: 30px;
+    right: 30px;
+}
+
+.upload-method-button {
+    width: 2.5rem;
+    height: 2.5rem;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border: none;
+    transition: all 0.3s ease;
+    background-color: var(--toolbar-button-bg-color);
+    box-shadow: var(--toolbar-button-shadow);
+    backdrop-filter: blur(10px);
+    color: var(--theme-toggle-color);
+    border-radius: 12px;
+    position: fixed;
+    top: 30px;
+    right: 130px;
+    outline: none;
+}
+@media (max-width: 768px) {
+    .upload-method-button {
+        width: 2rem;
+        height: 2rem;
+    }
+}
+.upload-method-icon {
+    outline: none;
+}
+
+.history-button {
+    width: 2.5rem;
+    height: 2.5rem;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    position: fixed;
+    top: 30px;
+    right: 180px;
+    border: none;
+    transition: all 0.3s ease;
+    background-color: var(--toolbar-button-bg-color);
+    box-shadow: var(--toolbar-button-shadow);
+    backdrop-filter: blur(10px);
+    color: var(--theme-toggle-color);
+    z-index: 100;
+    border-radius: 12px;
+    outline: none;
+}
+@media (max-width: 768px) {
+    .history-button {
+        width: 2rem;
+        height: 2rem;
+        top: 85px;
+        right: 80px;
+    }
+}
+.history-button:hover {
+    transform: scale(1.05);
+    box-shadow: var(--toolbar-button-shadow-hover);
+}
+
+/* 移动端更多按钮 */
+.mobile-more-dropdown {
+    position: fixed;
+    top: 30px;
+    right: 30px;
+    z-index: 100;
+}
+.mobile-more-button {
+    width: 2rem;
+    height: 2rem;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border: none;
+    transition: all 0.3s ease;
+    background-color: var(--toolbar-button-bg-color);
+    box-shadow: var(--toolbar-button-shadow);
+    backdrop-filter: blur(10px);
+    color: var(--theme-toggle-color);
+    border-radius: 12px;
+    outline: none;
+    padding: 0;
+}
+.mobile-more-button:hover {
+    transform: scale(1.05);
+    box-shadow: var(--toolbar-button-shadow-hover);
+}
+
+/* 上传文件输入框样式 */
+.upload-folder {
+    width: 100px;
+    height: 2.5rem;
+    position: fixed;
+    top: 30px;
+    right: 230px;
+    z-index: 100;
+    border-radius: 12px;
+    transition: all 0.3s ease, width 0.4s ease;
+}
+.upload-folder.active {
+    width: 200px;
+}
+@media (max-width: 768px) {
+    .upload-folder {
+        width: 80px;
+        height: 2rem;
+        right: 110px;
+    }
+    .upload-folder.active {
+        width: 120px;
+    }
+}
+.upload-folder :deep(.el-input__wrapper) {
+    border-radius: 12px;
+    background-color: var(--toolbar-button-bg-color);
+    box-shadow: var(--toolbar-button-shadow);
+    backdrop-filter: blur(10px);
+    border: none;
+}
+
+
+.info-container {
+    width: 2.5rem;
+    height: 2.5rem;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border: none;
+    background-color: var(--toolbar-button-bg-color);
+    box-shadow: var(--toolbar-button-shadow);
+    backdrop-filter: blur(10px);
+    border-radius: 12px;
+    color: var(--theme-toggle-color);
+    transition: all 0.3s ease;
+    position: fixed;
+    top: 30px;
+    right: 80px;
+    cursor: pointer;
+}
+.info-icon {
+    outline: none;
+}
+@media (max-width: 768px) {
+    .info-container {
+        width: 2rem;
+        height: 2rem;
+        right: 70px;
+    }
+}
+
+.toolbar-manage {
+    position: fixed;
+    bottom: 50px;
+    right: 30px;
+    z-index: 200;
+}
+.toolbar-manage-button {
+    border: none;
+    transition: all 0.3s ease, border-radius 0.4s ease;
+    margin-left: 0;
+    background-color: var(--toolbar-button-bg-color);
+    box-shadow: var(--toolbar-button-shadow);
+    backdrop-filter: blur(10px);
+    color: var(--toolbar-button-color);
+    outline: none;
+    border-radius: 12px;
+}
+.toolbar-manage-button.active {
+    border-radius: 50%;
+}
+
+.toolbar {
+    position: fixed;
+    bottom: 50px;
+    right: 30px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    z-index: 100;
+}
+
+.toolbar-button {
+    border: none;
+    transition: all 0.3s ease;
+    margin-left: 0;
+    background-color: var(--toolbar-button-bg-color);
+    box-shadow: var(--toolbar-button-shadow);
+    backdrop-filter: blur(10px);
+    color: var(--toolbar-button-color);
+}
+
+/* 按钮悬停效果 */
+.upload-folder:hover,
+.toggle-dark-button:hover,
+.info-container:hover,
+.upload-method-button:hover,
+.toolbar-manage-button:hover,
+.toolbar-button:hover {
+    transform: scale(1.05);
+    box-shadow: var(--toolbar-button-shadow-hover);
+}
+
+/* 按钮形成扇形 */
+.compress-button {
+    position: fixed;
+    bottom: 50px;
+    right: 30px;
+    opacity: 0;
+    transition: all 0.3s ease, transform 0.4s cubic-bezier(0.68, -0.55, 0.27, 1.55), opacity 0.3s cubic-bezier(0.68, -0.55, 0.27, 1.55);
+    pointer-events: none;
+}
+.compress-button.active {
+    transform: translateY(-75px);
+    opacity: 1;
+}
+
+.link-button {
+    position: fixed;
+    bottom: 50px;
+    right: 30px;
+    opacity: 0;
+    transition: all 0.3s ease, transform 0.4s cubic-bezier(0.68, -0.55, 0.27, 1.55), opacity 0.3s cubic-bezier(0.68, -0.55, 0.27, 1.55);
+    pointer-events: none;
+}
+.link-button.active {
+    transform: translateY(-58px) translateX(-50px);
+    opacity: 1;
+}
+
+.config-button {
+    position: fixed;
+    bottom: 50px;
+    right: 30px;
+    opacity: 0;
+    transition: all 0.3s ease, transform 0.4s cubic-bezier(0.68, -0.55, 0.27, 1.55), opacity 0.3s cubic-bezier(0.68, -0.55, 0.27, 1.55);
+    pointer-events: none;
+}
+.config-button.active {
+    transform: translateY(-11px) translateX(-75px);
+    opacity: 1;
+}
+
+.sign-out-button {
+    position: fixed;
+    bottom: 50px;
+    right: 30px;
+    opacity: 0;
+    transition: all 0.3s ease, transform 0.4s cubic-bezier(0.68, -0.55, 0.27, 1.55), opacity 0.3s cubic-bezier(0.68, -0.55, 0.27, 1.55);
+    pointer-events: none;
+}
+.sign-out-button.active {
+    transform: translateY(42px) translateX(-68px);
+    opacity: 1;
+}
+
+/* 非移动端时的图标动画样式 */
+@media (min-width: 768px) {
+    .compress-button:hover {
+        transform: translateY(-77px);
+    }
+    .link-button:hover {
+        transform: translateY(-60px) translateX(-52px);
+    }
+    .config-button:hover {
+        transform: translateY(-12px) translateX(-77px);
+    }
+    .sign-out-button:hover {
+        transform: translateY(44px) translateX(-70px);
+    }
+
+    .compress-icon:hover {
+        animation: scale 0.5s ease-in-out;
+    }
+    .config-icon:hover {
+        animation: spin 0.5s ease-in-out;
+    }
+    .link-icon:hover {
+        animation: rotate-shake 0.5s ease-in-out;
+    }
+    .sign-out-icon:hover {
+        animation: shake 0.5s ease-in-out;
+    }
+}
+
+
+:deep(.el-dialog) {
+    border-radius: 12px;
+    background-color: var(--dialog-bg-color);
+    backdrop-filter: blur(10px);
+    box-shadow: var(--dialog-box-shadow);
+}
+.dialog-action {
+    display: flex;
+    justify-content: center;
+    margin-top: 20px;
+}
+
+
+.header {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 15px;
+    margin-top: 5vh;
+    color: var(--upload-header-color);
+    user-select: none;
+    text-decoration: none;
+    position: relative;
+    top: -3vh;
+    transition: all 0.3s ease;
+}
+.title {
+    font-size: 2.5rem;
+    font-weight: 700;
+    font-family: 'Noto Sans SC', sans-serif;
+    position: relative;
+    padding-bottom: 5px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+.title:hover {
+    transform: scale(1.05);
+}
+.title::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 0;
+    height: 2px;
+    background: var(--upload-main-title-color);
+    transition: width 0.4s ease-in-out;
+}
+.title:hover::after {
+    width: 100%;
+}
+@media (max-width: 768px) {
+    .title {
+        font-size: 1.8rem;
+    }
+}
+.main-title {
+    background: var(--upload-main-title-color);
+    transition: all 0.3s ease;
+    background-clip: text;
+    color: transparent;
+    text-decoration: none;
+    display: inline-block;
+}
+.title:hover .main-title {
+    background-size: 200% auto;
+    animation: streamer 2s linear infinite;
+}
+
+.upload-home {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    min-height: 94vh;
+    background-color: var(--admin-container-bg-color);
+}
+.upload {
+    margin-bottom: 5px;
+    position: relative;
+    top: -3vh;
+}
+
+.question-icon {
+    margin: 0 3px;
+}
+
+.compress-slider {
+    width: 80%;
+    margin: 0 auto;
+}
+
+.footer {
+    height: 6vh;
+}
+
+/* 弹窗现代化样式 */
+.dialog-section {
+    margin-bottom: 24px;
+    background: var(--el-fill-color-lighter);
+    border-radius: 12px;
+    padding: 16px;
+    border: 1px solid var(--el-border-color-lighter);
+}
+
+.section-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.section-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--el-text-color-primary);
+}
+
+.section-help-icon {
+    color: var(--el-text-color-secondary);
+    cursor: pointer;
+    font-size: 14px;
+    transition: color 0.2s;
+}
+
+.section-help-icon:hover {
+    color: var(--el-color-primary);
+}
+
+.section-content {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+/* 卡片式单选组 */
+.radio-card-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.radio-card-group .radio-card {
+    margin-right: 0;
+    padding: 10px 16px;
+    border-radius: 8px;
+    background: var(--el-bg-color);
+    border: 1px solid var(--el-border-color-lighter);
+    transition: all 0.2s ease;
+}
+
+.radio-card-group .radio-card:hover {
+    border-color: var(--el-color-primary-light-5);
+}
+
+.radio-card-group .radio-card.is-checked {
+    background: linear-gradient(135deg, rgba(64, 158, 255, 0.1) 0%, rgba(56, 189, 248, 0.05) 100%);
+    border-color: var(--el-color-primary);
+}
+
+.radio-card-group :deep(.el-radio__input) {
+    display: none;
+}
+
+.radio-card-group :deep(.el-radio__label) {
+    padding-left: 0;
+    font-weight: 500;
+}
+
+/* 设置项布局 */
+.setting-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: var(--el-bg-color);
+    border-radius: 8px;
+    border: 1px solid var(--el-border-color-lighter);
+}
+
+.setting-label {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--el-text-color-primary);
+}
+
+.setting-input {
+    width: 60%;
+    max-width: 250px;
+}
+
+/* 弹窗底部按钮 */
+.dialog-action {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 16px;
+}
+
+.confirm-btn {
+    min-width: 100px;
+    border-radius: 8px;
+}
+
+/* 移动端适配 */
+@media (max-width: 768px) {
+    .dialog-section {
+        padding: 12px;
+    }
+    
+    .radio-card-group {
+        flex-direction: column;
+    }
+    
+    .radio-card-group .radio-card {
+        width: 100%;
+        text-align: center;
+    }
+    
+    .setting-item {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+    }
+    
+    .setting-input {
+        width: 100%;
+        max-width: none;
+    }
+    
+    .slider-wrapper {
+        width: 100%;
+    }
+    
+    .radio-card-group.compact {
+        flex-direction: row;
+    }
+}
+
+/* 滑动条样式 */
+.slider-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.slider-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+}
+
+.slider-wrapper .el-slider {
+    flex: 1;
+    min-width: 0;
+}
+
+.slider-input {
+    width: 80px !important;
+    flex-shrink: 0;
+}
+
+.slider-input :deep(.el-input__wrapper) {
+    padding: 0 8px;
+}
+
+.slider-input-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.slider-unit {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--el-text-color-secondary);
+}
+
+/* 行内帮助图标 */
+.inline-help-icon {
+    color: var(--el-text-color-secondary);
+    cursor: pointer;
+    font-size: 13px;
+    margin-left: 6px;
+    transition: color 0.2s;
+}
+
+.inline-help-icon:hover {
+    color: var(--el-color-primary);
+}
+
+/* 紧凑型单选组 */
+.radio-card-group.compact {
+    gap: 8px;
+}
+
+.radio-card-group.compact .radio-card {
+    padding: 8px 12px;
+    font-size: 13px;
+}
+
+/* 2x2 网格布局 */
+.radio-card-group.grid-2x2 {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+}
+
+.radio-card-group.grid-2x2 .radio-card {
+    width: 100%;
+    /* 修复宽度溢出 */
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    /* 防止文本换行导致布局错乱 */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* 单选按钮图标 */
+.radio-icon {
+    font-size: 14px;
+    opacity: 0.8;
+}
+
+.radio-card.is-checked .radio-icon {
+    opacity: 1;
+}
+
+/* 移动端滑动条修复 */
+@media (max-width: 768px) {
+    .slider-wrapper {
+        gap: 8px;
+    }
+    
+    .slider-input {
+        width: 80px !important;
+    }
+    
+    .setting-input {
+        width: 100% !important;
+        max-width: none !important;
+    }
+    
+    .dialog-section {
+        overflow: hidden;
+    }
+    
+    /* 移动端网格布局调整 */
+    .radio-card-group.grid-2x2 {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+    }
+    
+    .radio-card-group.grid-2x2 .radio-card {
+        padding: 10px 8px;
+        font-size: 13px;
+    }
+    
+    .radio-icon {
+        font-size: 12px;
+    }
+}
+</style>
